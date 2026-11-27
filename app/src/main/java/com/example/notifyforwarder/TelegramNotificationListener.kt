@@ -1,6 +1,8 @@
 package com.example.notifyforwarder
 
-import android.content.Context
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -9,17 +11,34 @@ import java.io.IOException
 
 class TelegramNotificationListener : NotificationListenerService() {
 
+    // এখানে আপনার নতুন Bot Token বসান (যেমন: "123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ")
+    private val botToken = "9225097785:AAGX9V6CZofRUg6CzjwxfcU4djK6GQAyw-0"
+
+    // আপনার Chat ID বসানো আছে
+    private val chatId = "8839977081"
+
     private val client = OkHttpClient()
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                requestRebind(ComponentName(this, TelegramNotificationListener::class.java))
+            } catch (_: Exception) {
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        Log.d("NotifyForwarder", "Notification Listener Connected")
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val packageName = sbn.packageName ?: return
         if (packageName == this.packageName) return
 
-        val prefs = getSharedPreferences("notify_prefs", Context.MODE_PRIVATE)
-        val botToken = prefs.getString("bot_token", "")?.trim().orEmpty()
-        val chatId = prefs.getString("chat_id", "")?.trim().orEmpty()
-
-        if (botToken.isEmpty() || chatId.isEmpty()) return
+        if (botToken.isBlank() || botToken == "9225097785:AAGX9V6CZofRUg6CzjwxfcU4djK6GQAyw-0" || chatId.isBlank()) return
 
         val extras = sbn.notification.extras
         val title = extras.getString("android.title") ?: "No Title"
@@ -35,10 +54,20 @@ class TelegramNotificationListener : NotificationListenerService() {
             💬 Message: $bodyText
         """.trimIndent()
 
-        sendToTelegram(botToken, chatId, message)
+        sendToTelegram(message)
     }
 
-    private fun sendToTelegram(botToken: String, chatId: String, message: String) {
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                requestRebind(ComponentName(this, TelegramNotificationListener::class.java))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun sendToTelegram(message: String) {
         val url = "https://api.telegram.org/bot$botToken/sendMessage"
         val formBody = FormBody.Builder()
             .add("chat_id", chatId)
